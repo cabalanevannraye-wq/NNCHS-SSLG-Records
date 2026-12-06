@@ -58,6 +58,14 @@ export function downloadOriginalPrintFile(
   onNotify?: (msg: string) => void
 ): boolean {
   if (job.fileDataUrl) {
+    if (/^https?:\/\//i.test(job.fileDataUrl)) {
+      return triggerBlobOrUriDownload(
+        job.fileName || `${job.jobCode}.bin`,
+        job.fileDataUrl,
+        false,
+        onNotify
+      );
+    }
     try {
       const blob = dataUrlToBlob(job.fileDataUrl, job.fileMimeType);
       const blobUrl = URL.createObjectURL(blob);
@@ -92,13 +100,18 @@ export async function downloadResolutionPdf(
     ? record.attachedPdfName
     : `${safeBase}.pdf`;
 
-  if (record.attachedPdfDataUrl && record.attachedPdfDataUrl.startsWith('data:')) {
-    try {
-      const blob = dataUrlToBlob(record.attachedPdfDataUrl, 'application/pdf');
-      const url = URL.createObjectURL(blob);
-      return triggerBlobOrUriDownload(targetFilename, url, true, onNotify);
-    } catch {
+  if (record.attachedPdfDataUrl) {
+    if (/^https?:\/\//i.test(record.attachedPdfDataUrl)) {
       return triggerBlobOrUriDownload(targetFilename, record.attachedPdfDataUrl, false, onNotify);
+    }
+    if (record.attachedPdfDataUrl.startsWith('data:')) {
+      try {
+        const blob = dataUrlToBlob(record.attachedPdfDataUrl, 'application/pdf');
+        const url = URL.createObjectURL(blob);
+        return triggerBlobOrUriDownload(targetFilename, url, true, onNotify);
+      } catch {
+        return triggerBlobOrUriDownload(targetFilename, record.attachedPdfDataUrl, false, onNotify);
+      }
     }
   }
 

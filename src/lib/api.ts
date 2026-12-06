@@ -48,11 +48,14 @@ export function getCachedIdToken(): string {
   return latestIdToken || '';
 }
 
-function isStaticHostFallbackStatus(status: number, contentType: string | null): boolean {
-  if (status === 405 || status === 502 || status === 503 || status === 504) {
-    return true;
-  }
-  if (status === 404 && contentType && !contentType.includes('application/json')) {
+function isStaticHostFallbackStatus(status: number, _contentType: string | null): boolean {
+  if (
+    status === 404 ||
+    status === 405 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  ) {
     return true;
   }
   return false;

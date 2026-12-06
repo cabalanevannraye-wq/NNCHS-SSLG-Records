@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import {
   generateTicketCode,
-  readFileAsDataUrl,
+  handleAnySizeUpload,
   type GrievanceTicket,
   type PortalState,
   type TicketCategory,
@@ -129,15 +129,18 @@ export function ReportingDeskSection({
     if (files.length === 0) return;
     try {
       const readAll = await Promise.all(
-        files.slice(0, 4).map(async (f) => ({
-          name: f.name,
-          mimeType: f.type || 'application/octet-stream',
-          dataUrl: await readFileAsDataUrl(f),
-        }))
+        files.slice(0, 4).map(async (f) => {
+          const uploaded = await handleAnySizeUpload(f, 'reporting-evidence');
+          return {
+            name: uploaded.fileName,
+            mimeType: uploaded.fileType,
+            dataUrl: uploaded.fileUrl,
+          };
+        })
       );
       setEvidenceFiles((prev) => [...prev, ...readAll].slice(0, 4));
     } catch {
-      setError('Unable to read one of the selected evidence files.');
+      setError('Unable to process one of the selected evidence files. You may also paste a Drive link.');
     }
     e.target.value = '';
   };
@@ -147,11 +150,14 @@ export function ReportingDeskSection({
     if (files.length === 0) return;
     try {
       const readAll = await Promise.all(
-        files.slice(0, 4).map(async (f) => readFileAsDataUrl(f))
+        files.slice(0, 4).map(async (f) => {
+          const uploaded = await handleAnySizeUpload(f, 'reporting-facilities');
+          return uploaded.fileUrl;
+        })
       );
       setFacilityPhotos((prev) => [...prev, ...readAll].slice(0, 4));
     } catch {
-      setError('Unable to read one of the selected facility photos.');
+      setError('Unable to process one of the selected facility photos.');
     }
     e.target.value = '';
   };

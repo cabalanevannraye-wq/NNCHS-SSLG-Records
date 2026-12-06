@@ -80,9 +80,6 @@ export async function resizeImageFileToDataUrl(
   if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
     throw new Error('Please choose a PNG, JPG, or WEBP image file.');
   }
-  if (file.size > 8 * 1024 * 1024) {
-    throw new Error('Image file is too large. Please select an image under 8MB.');
-  }
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

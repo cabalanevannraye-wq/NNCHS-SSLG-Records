@@ -13,7 +13,7 @@ import {
   generateCalendarIcs,
 } from '../../lib/downloadEngine.ts';
 import {
-  readFileAsDataUrl,
+  handleAnySizeUpload,
   type CalendarEventItem,
   type LostFoundItem,
   type PortalProgram,
@@ -160,8 +160,8 @@ export function ProgramsCalendarSection({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      setLfPhotoUrl(dataUrl);
+      const uploaded = await handleAnySizeUpload(file, 'lost-found');
+      setLfPhotoUrl(uploaded.fileUrl);
     } catch {
       onNotify('Unable to load item photo.');
     }

@@ -39,10 +39,11 @@ import {
   LIVE_DB_URL,
   PRINT_TIMELINE_STEPS,
   exportPortalSnapshotJson,
+  formatFileSize,
+  handleAnySizeUpload,
   loadSyncConfig,
   normalizeCloudSyncUrl,
   parsePortalSnapshotJson,
-  readFileAsDataUrl,
   saveSyncConfig,
   type AboutPhotoItem,
   type BulletinPost,
@@ -63,6 +64,7 @@ import {
   type SyncConnectionMode,
 } from '../../lib/portalStore.ts';
 import { UserAvatar } from '../SSLGCrest.tsx';
+import { PortalCommitteeWorkloadsTab } from './PortalCommitteeWorkloadsTab.tsx';
 import { PortalCsvImportExportTab } from './PortalCsvImportExportTab.tsx';
 import { StatusTrackerTimeline } from './ServicesPrintingSection.tsx';
 
@@ -72,6 +74,7 @@ export type PortalAdminTabId =
   | 'portal-bulletin'
   | 'portal-programs-lf'
   | 'portal-directory'
+  | 'portal-workloads'
   | 'portal-res-cal-funds'
   | 'portal-import-export';
 
@@ -215,6 +218,12 @@ export function PortalAdminTabs({
 
   // Cloud Sync & Snapshot Backup State
   const [syncApiUrlInput, setSyncApiUrlInput] = useState(() => loadSyncConfig().syncApiUrl);
+  const [firebaseBucketInput, setFirebaseBucketInput] = useState(
+    () => loadSyncConfig().firebaseStorageBucket || ''
+  );
+  const [r2WorkerInput, setR2WorkerInput] = useState(
+    () => loadSyncConfig().r2UploadWorkerUrl || ''
+  );
   const snapshotImportRef = useRef<HTMLInputElement | null>(null);
 
   // Admin Credential Manager State
@@ -236,10 +245,14 @@ export function PortalAdminTabs({
       setPreviewBlobUrl(null);
       return;
     }
+    if (/^https?:\/\//i.test(previewJob.fileDataUrl)) {
+      setPreviewBlobUrl(previewJob.fileDataUrl);
+      return;
+    }
     const url = dataUrlToBlobUrl(previewJob.fileDataUrl, previewJob.fileMimeType);
     setPreviewBlobUrl(url);
     return () => {
-      if (url) URL.revokeObjectURL(url);
+      if (url && url.startsWith('blob:')) URL.revokeObjectURL(url);
     };
   }, [previewJob]);
 
@@ -255,6 +268,19 @@ export function PortalAdminTabs({
     }
     window.print();
   };
+
+  // =========================================================
+  // TAB: COMMITTEE WORKLOADS MANAGER
+  // =========================================================
+  if (activeTab === 'portal-workloads') {
+    return (
+      <PortalCommitteeWorkloadsTab
+        portal={portal}
+        onUpdatePortal={onUpdatePortal}
+        onNotify={onNotify}
+      />
+    );
+  }
 
   // =========================================================
   // TAB 7: IMPORT / EXPORT (CSV BULK DATA & COLUMN MAPPER)
@@ -398,6 +424,7 @@ export function PortalAdminTabs({
                       {job.fileName}{' '}
                       <span className="text-xs font-semibold text-blue-700 dark:text-yellow-300">
                         · {job.copies} {job.copies === 1 ? 'copy' : 'copies'} · {job.colorOption}
+                        {job.fileSize > 0 ? ` · ${formatFileSize(job.fileSize)}` : ''}
                       </span>
                     </p>
                     {job.notes && (
@@ -586,7 +613,7 @@ export function PortalAdminTabs({
                     </p>
                     <p className="text-slate-600 dark:text-slate-300">
                       Original format: <strong>{previewJob.fileMimeType}</strong> (
-                      {Math.max(1, Math.round(previewJob.fileSize / 1024))} KB). Click{' '}
+                      {formatFileSize(previewJob.fileSize)}). Click{' '}
                       <strong>Download Original</strong> above to open directly in Word/PowerPoint/viewer
                       with exact formatting preserved.
                     </p>
@@ -1124,8 +1151,8 @@ export function PortalAdminTabs({
                     onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
-                      const dataUrl = await readFileAsDataUrl(file);
-                      onUpdatePortal((prev) => ({ ...prev, yorpLogoUrl: dataUrl }));
+                      const uploaded = await handleAnySizeUpload(file, 'yorp-logo');
+                      onUpdatePortal((prev) => ({ ...prev, yorpLogoUrl: uploaded.fileUrl }));
                       onNotify('YORP logo updated.');
                     }}
                   />
@@ -1322,7 +1349,10 @@ export function PortalAdminTabs({
                 className="hidden"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) setSlideImg(await readFileAsDataUrl(f));
+                  if (f) {
+                    const uploaded = await handleAnySizeUpload(f, 'hero-slides');
+                    setSlideImg(uploaded.fileUrl);
+                  }
                 }}
               />
             </label>
@@ -1403,7 +1433,10 @@ export function PortalAdminTabs({
                   className="hidden"
                   onChange={async (e) => {
                     const f = e.target.files?.[0];
-                    if (f) setBulPhoto(await readFileAsDataUrl(f));
+                    if (f) {
+                      const uploaded = await handleAnySizeUpload(f, 'bulletin');
+                      setBulPhoto(uploaded.fileUrl);
+                    }
                   }}
                 />
               </label>
@@ -1555,7 +1588,10 @@ export function PortalAdminTabs({
                 className="hidden"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) setAboutPhotoUrl(await readFileAsDataUrl(f));
+                  if (f) {
+                    const uploaded = await handleAnySizeUpload(f, 'about-strip');
+                    setAboutPhotoUrl(uploaded.fileUrl);
+                  }
                 }}
               />
             </label>
@@ -1689,7 +1725,12 @@ export function PortalAdminTabs({
                 className="hidden"
                 onChange={async (e) => {
                   const files = Array.from(e.target.files || []);
-                  const urls = await Promise.all(files.slice(0, 5).map(readFileAsDataUrl));
+                  const urls = await Promise.all(
+                    files.slice(0, 5).map(async (f) => {
+                      const uploaded = await handleAnySizeUpload(f, 'programs');
+                      return uploaded.fileUrl;
+                    })
+                  );
                   setProgPhotos((prev) => [...prev, ...urls]);
                 }}
               />
@@ -1801,7 +1842,10 @@ export function PortalAdminTabs({
                 className="hidden"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) setLfPhoto(await readFileAsDataUrl(f));
+                  if (f) {
+                    const uploaded = await handleAnySizeUpload(f, 'lost-found');
+                    setLfPhoto(uploaded.fileUrl);
+                  }
                 }}
               />
             </label>
@@ -2108,7 +2152,10 @@ export function PortalAdminTabs({
                 className="hidden"
                 onChange={async (e) => {
                   const f = e.target.files?.[0];
-                  if (f) setOffPhoto(await readFileAsDataUrl(f));
+                  if (f) {
+                    const uploaded = await handleAnySizeUpload(f, 'officers');
+                    setOffPhoto(uploaded.fileUrl);
+                  }
                 }}
               />
             </label>
@@ -2151,11 +2198,11 @@ export function PortalAdminTabs({
                         onChange={async (e) => {
                           const f = e.target.files?.[0];
                           if (!f) return;
-                          const url = await readFileAsDataUrl(f);
+                          const uploaded = await handleAnySizeUpload(f, 'officers');
                           onUpdatePortal((prev) => ({
                             ...prev,
                             officers: prev.officers.map((o) =>
-                              o.id === off.id ? { ...o, photoUrl: url } : o
+                              o.id === off.id ? { ...o, photoUrl: uploaded.fileUrl } : o
                             ),
                           }));
                         }}
@@ -2474,10 +2521,14 @@ export function PortalAdminTabs({
               onClick={async () => {
                 const resolved = normalizeCloudSyncUrl(syncApiUrlInput);
                 setSyncApiUrlInput(resolved);
-                saveSyncConfig({ syncApiUrl: resolved });
+                saveSyncConfig({
+                  syncApiUrl: resolved,
+                  firebaseStorageBucket: firebaseBucketInput,
+                  r2UploadWorkerUrl: r2WorkerInput,
+                });
                 onNotify(
                   syncApiUrlInput.trim()
-                    ? 'Live Cloud Sync URL saved. Syncing latest shared data...'
+                    ? 'Live Cloud Sync & Storage settings saved. Syncing latest shared data...'
                     : 'Reset to default Shared Cloud Database. Syncing latest data...'
                 );
                 await onPullCloudNow?.();
@@ -2509,6 +2560,33 @@ export function PortalAdminTabs({
                 <span>Publish Updates Now</span>
               </button>
             )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+              Optional: Firebase Storage Bucket (for Unlimited Direct Binary File Uploads)
+            </label>
+            <input
+              type="text"
+              value={firebaseBucketInput}
+              onChange={(e) => setFirebaseBucketInput(e.target.value)}
+              placeholder="e.g., my-project.firebasestorage.app (leave blank for instant browser mode)"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-blue-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+              Optional: Cloudflare R2 Upload Worker URL
+            </label>
+            <input
+              type="url"
+              value={r2WorkerInput}
+              onChange={(e) => setR2WorkerInput(e.target.value)}
+              placeholder="https://upload.sslgnnchs26.site/upload (optional)"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-blue-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+            />
           </div>
         </div>
 
@@ -2638,8 +2716,9 @@ export function PortalAdminTabs({
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                setResPdfName(f.name);
-                setResPdfDataUrl(await readFileAsDataUrl(f));
+                const uploaded = await handleAnySizeUpload(f, 'resolutions');
+                setResPdfName(uploaded.fileName);
+                setResPdfDataUrl(uploaded.fileUrl);
               }}
             />
           </label>

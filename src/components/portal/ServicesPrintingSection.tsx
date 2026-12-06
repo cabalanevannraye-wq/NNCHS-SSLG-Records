@@ -8,8 +8,9 @@ import {
 } from 'lucide-react';
 import {
   PRINT_TIMELINE_STEPS,
+  formatFileSize,
   generatePrintJobCode,
-  readFileAsDataUrl,
+  handleAnySizeUpload,
   type PortalState,
   type PrintJobStatus,
   type PrintRequestJob,
@@ -99,6 +100,8 @@ export function ServicesPrintingSection({
   } | null>(null);
   const [fileLink, setFileLink] = useState('');
   const [notes, setNotes] = useState('');
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadWarning, setUploadWarning] = useState('');
   const [formError, setFormError] = useState('');
   const [submittedJob, setSubmittedJob] = useState<PrintRequestJob | null>(null);
 
@@ -115,28 +118,33 @@ export function ServicesPrintingSection({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormError('');
+    setUploadWarning('');
     const file = e.target.files?.[0];
     if (!file) {
       setSelectedFile(null);
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      setFormError(
-        'File exceeds 4 MB browser storage limit. Please paste a Google Drive or Canva link instead.'
-      );
-      e.target.value = '';
+      setUploadProgress(null);
       return;
     }
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      setSelectedFile({
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
-        size: file.size,
-        dataUrl,
+      setUploadProgress(5);
+      const uploaded = await handleAnySizeUpload(file, 'free-printing', (pct) => {
+        setUploadProgress(pct);
       });
+      setSelectedFile({
+        name: uploaded.fileName,
+        mimeType: uploaded.fileType,
+        size: uploaded.fileSize,
+        dataUrl: uploaded.fileUrl,
+      });
+      if (uploaded.warning) {
+        setUploadWarning(uploaded.warning);
+      }
     } catch {
-      setFormError('Could not read the selected file. Please try another file or link.');
+      setFormError(
+        'Could not process the selected file in browser memory. Paste a Google Drive / Cloud Link right beside this uploader.'
+      );
+    } finally {
+      window.setTimeout(() => setUploadProgress(null), 500);
     }
   };
 
@@ -185,6 +193,8 @@ export function ServicesPrintingSection({
     setGradeSection('');
     setCopies(1);
     setSelectedFile(null);
+    setUploadProgress(null);
+    setUploadWarning('');
     setFileLink('');
     setNotes('');
     onNotify(`Print request ${jobCode} submitted!`);
@@ -325,41 +335,62 @@ export function ServicesPrintingSection({
             </div>
 
             <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-slate-800/70 border border-blue-200 dark:border-slate-700 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-blue-950 dark:text-white mb-1.5">
-                  Upload / Attach Original File (PDF, DOCX, PPTX, JPG, PNG)
-                </label>
-                <label className="flex items-center justify-center gap-2 w-full py-3 px-4 rounded-lg border-2 border-dashed border-blue-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-xs font-bold text-blue-800 dark:text-yellow-300 cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-900 transition-colors">
-                  <FileUp className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    {selectedFile
-                      ? `${selectedFile.name} (${Math.max(1, Math.round(selectedFile.size / 1024))} KB)`
-                      : 'Choose File from Device (Exact format preserved)'}
-                  </span>
-                  <input
-                    type="file"
-                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.ppt,.pptx"
-                    onChange={handleFileChange}
-                    className="hidden"
-                  />
-                </label>
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label className="block text-xs font-bold text-blue-950 dark:text-white mb-1.5">
+                    Upload / Attach Original File (Any Size &amp; Format)
+                  </label>
+                  <label className="flex items-center justify-center gap-2 w-full py-2.5 px-3.5 rounded-lg border-2 border-dashed border-blue-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-xs font-bold text-blue-800 dark:text-yellow-300 cursor-pointer hover:bg-blue-50 dark:hover:bg-slate-900 transition-colors">
+                    <FileUp className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      {selectedFile
+                        ? `${selectedFile.name} (${formatFileSize(selectedFile.size)})`
+                        : 'Choose File from Device (No Size Limit)'}
+                    </span>
+                    <input
+                      type="file"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                  {uploadProgress !== null && (
+                    <div className="mt-2 space-y-1">
+                      <div className="flex items-center justify-between text-[11px] font-bold text-blue-900 dark:text-[#fde047]">
+                        <span>Preparing / Uploading File...</span>
+                        <span className="tabular-nums">{uploadProgress}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-blue-100 dark:bg-slate-900 overflow-hidden">
+                        <div
+                          className="h-full bg-[#1e3a8a] dark:bg-[#facc15] transition-all duration-150"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-blue-950 dark:text-white mb-1">
-                  OR Paste File Link (Google Drive / Canva Link)
-                </label>
-                <div className="relative">
-                  <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                  <input
-                    type="url"
-                    value={fileLink}
-                    onChange={(e) => setFileLink(e.target.value)}
-                    placeholder="https://drive.google.com/..."
-                    className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-blue-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                  />
+                <div>
+                  <label className="block text-xs font-bold text-blue-950 dark:text-white mb-1.5">
+                    OR Paste Google Drive / Cloud Link
+                  </label>
+                  <div className="relative">
+                    <Link2 className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="url"
+                      value={fileLink}
+                      onChange={(e) => setFileLink(e.target.value)}
+                      placeholder="https://drive.google.com/..."
+                      className="w-full pl-9 pr-3 py-2.5 text-xs rounded-lg border border-blue-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
                 </div>
               </div>
+
+              {uploadWarning && (
+                <div className="p-2.5 rounded-lg bg-yellow-100 dark:bg-yellow-950/60 border border-[#eab308] text-[11px] font-bold text-slate-950 dark:text-yellow-200">
+                  {uploadWarning}
+                </div>
+              )}
             </div>
 
             <div>

@@ -3,6 +3,8 @@ import { buildApiUrl } from './api.ts';
 export const LIVE_DB_URL =
   'https://nnchs-g-live-default-rtdb.asia-southeast1.firebasedatabase.app/portalState.json';
 export const SHARED_CLOUD_URL = LIVE_DB_URL;
+export const FIREBASE_STORAGE_BUCKET = '';
+export const R2_UPLOAD_WORKER_URL = '';
 export const PORTAL_STORAGE_KEY = 'nnchs_sslg_shared_state_v2';
 export const LEGACY_PORTAL_STORAGE_KEYS = [
   'nnchs_sslg_shared_state_v1',
@@ -17,6 +19,8 @@ export type SyncConnectionMode = 'cloud' | 'server' | 'local';
 
 export interface CloudSyncConfig {
   syncApiUrl: string;
+  firebaseStorageBucket?: string;
+  r2UploadWorkerUrl?: string;
 }
 
 export function normalizeCloudSyncUrl(raw?: string | null): string {
@@ -245,6 +249,31 @@ export interface LearnerServicesContact {
   serviceNote: string;
 }
 
+export const COMMITTEE_WORKLOAD_NAMES = [
+  'SSLG Officers',
+  'Secretariat Committee',
+  'Finance Committee',
+  'Learner Welfare Committee',
+  'Public Information Committee',
+  'Programs & Activities Committee',
+] as const;
+
+export type CommitteeWorkloadName = (typeof COMMITTEE_WORKLOAD_NAMES)[number];
+export type WorkloadTaskStatus = 'Pending' | 'In Progress' | 'Completed';
+export type WorkloadTaskPriority = 'Normal' | 'High';
+
+export interface CommitteeWorkloadTask {
+  id: string;
+  committee: CommitteeWorkloadName;
+  title: string;
+  assignee: string;
+  priority: WorkloadTaskPriority;
+  dueDate: string;
+  notes: string;
+  status: WorkloadTaskStatus;
+  updatedAt: string;
+}
+
 export interface PortalState {
   syncUrl?: string;
   liveSynced?: boolean;
@@ -267,6 +296,7 @@ export interface PortalState {
   calendarEvents: CalendarEventItem[];
   funds: FundAllocationItem[];
   resolutions: LegislativeRecord[];
+  committeeWorkloads: CommitteeWorkloadTask[];
   learnerServicesContact: LearnerServicesContact;
   lastPublishedAt?: string;
 }
@@ -286,6 +316,7 @@ const PORTAL_ARRAY_KEYS = [
   'calendarEvents',
   'funds',
   'resolutions',
+  'committeeWorkloads',
 ] as const;
 
 type PortalArrayKey = (typeof PORTAL_ARRAY_KEYS)[number];
@@ -856,6 +887,74 @@ RESOLVED, that building on the August 3, 2023 NYC YORP renewal, every flagship i
 Passed November 6, 2026.`,
     },
   ],
+  committeeWorkloads: [
+    {
+      id: 'cw-1',
+      committee: 'SSLG Officers',
+      title: 'Convene Monthly Executive Council & Homeroom Consultation',
+      assignee: 'Evann Raye Cabalan (SSLG President)',
+      priority: 'High',
+      dueDate: '2026-11-28',
+      notes: 'Finalize agenda items from JHS & SHS grade representatives.',
+      status: 'In Progress',
+      updatedAt: '2026-11-21T08:00:00+08:00',
+    },
+    {
+      id: 'cw-2',
+      committee: 'Secretariat Committee',
+      title: "Operate Project 'Free Printing' Daily Queue & Resolution Filing",
+      assignee: 'Jethro Paul Alcaraz (SSLG Secretary)',
+      priority: 'High',
+      dueDate: '2026-11-29',
+      notes: 'Verify PRT queue handoffs and archive signed resolutions in binder.',
+      status: 'In Progress',
+      updatedAt: '2026-11-21T08:30:00+08:00',
+    },
+    {
+      id: 'cw-3',
+      committee: 'Finance Committee',
+      title: 'Prepare November Printing Supply & Bond Paper Liquidation',
+      assignee: 'Hannah Grace Dela Cruz (SSLG Treasurer)',
+      priority: 'Normal',
+      dueDate: '2026-12-02',
+      notes: 'Match receipts with Auditor Mark Anthony Quimpo before posting.',
+      status: 'Pending',
+      updatedAt: '2026-11-21T09:00:00+08:00',
+    },
+    {
+      id: 'cw-4',
+      committee: 'Learner Welfare Committee',
+      title: 'Coordinate Facility Safety Checks & Lost & Found Inventory',
+      assignee: 'Lorenzo Miguel Bautista (Protocol Officer)',
+      priority: 'High',
+      dueDate: '2026-11-30',
+      notes: 'Follow up Room 208 ceiling fan inspection and Room 104 item claims.',
+      status: 'In Progress',
+      updatedAt: '2026-11-21T09:15:00+08:00',
+    },
+    {
+      id: 'cw-5',
+      committee: 'Public Information Committee',
+      title: 'Publish 2nd Quarter Reviewer Printing & Examination Advisories',
+      assignee: 'Bea Katrina Villalobos (PIO)',
+      priority: 'Normal',
+      dueDate: '2026-12-01',
+      notes: 'Update Official Bulletin Board and Messenger Updates Group.',
+      status: 'Completed',
+      updatedAt: '2026-11-20T16:00:00+08:00',
+    },
+    {
+      id: 'cw-6',
+      committee: 'Programs & Activities Committee',
+      title: 'Finalize Logistics for Compre Youth Leadership Summit',
+      assignee: 'Clarisse Anne Mendoza (SSLG Vice President)',
+      priority: 'High',
+      dueDate: '2026-12-10',
+      notes: 'Coordinate gym sound system, certificates, and YORP workshop kits.',
+      status: 'Pending',
+      updatedAt: '2026-11-21T10:00:00+08:00',
+    },
+  ],
   learnerServicesContact: {
     officeLocation: 'SSLG Office · Room 104, Main Academic Building',
     officeHours: 'Monday–Friday · 8:00 AM – 5:00 PM',
@@ -960,6 +1059,11 @@ export function normalizePortalState(parsed: Partial<PortalState> | null | undef
     calendarEvents: resolveNormalizedArray(parsed, 'calendarEvents', preserveEmptyFromRemote),
     funds: resolveNormalizedArray(parsed, 'funds', preserveEmptyFromRemote),
     resolutions: resolveNormalizedArray(parsed, 'resolutions', preserveEmptyFromRemote),
+    committeeWorkloads: resolveNormalizedArray(
+      parsed,
+      'committeeWorkloads',
+      preserveEmptyFromRemote
+    ),
     learnerServicesContact: {
       ...DEFAULT_PORTAL_STATE.learnerServicesContact,
       ...(parsed.learnerServicesContact || {}),
@@ -970,23 +1074,63 @@ export function normalizePortalState(parsed: Partial<PortalState> | null | undef
 export function loadSyncConfig(): CloudSyncConfig {
   try {
     const raw = localStorage.getItem(SYNC_CONFIG_KEY);
-    if (!raw) return { syncApiUrl: LIVE_DB_URL };
+    if (!raw) {
+      return {
+        syncApiUrl: LIVE_DB_URL,
+        firebaseStorageBucket: FIREBASE_STORAGE_BUCKET,
+        r2UploadWorkerUrl: R2_UPLOAD_WORKER_URL,
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<CloudSyncConfig>;
     const normalized = normalizeCloudSyncUrl(parsed.syncApiUrl);
+    const firebaseStorageBucket =
+      typeof parsed.firebaseStorageBucket === 'string'
+        ? parsed.firebaseStorageBucket.trim()
+        : FIREBASE_STORAGE_BUCKET;
+    const r2UploadWorkerUrl =
+      typeof parsed.r2UploadWorkerUrl === 'string'
+        ? parsed.r2UploadWorkerUrl.trim()
+        : R2_UPLOAD_WORKER_URL;
     if (normalized !== parsed.syncApiUrl) {
-      localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify({ syncApiUrl: normalized }));
+      localStorage.setItem(
+        SYNC_CONFIG_KEY,
+        JSON.stringify({
+          syncApiUrl: normalized,
+          firebaseStorageBucket,
+          r2UploadWorkerUrl,
+        })
+      );
     }
-    return { syncApiUrl: normalized };
+    return {
+      syncApiUrl: normalized,
+      firebaseStorageBucket,
+      r2UploadWorkerUrl,
+    };
   } catch {
-    return { syncApiUrl: LIVE_DB_URL };
+    return {
+      syncApiUrl: LIVE_DB_URL,
+      firebaseStorageBucket: FIREBASE_STORAGE_BUCKET,
+      r2UploadWorkerUrl: R2_UPLOAD_WORKER_URL,
+    };
   }
 }
 
 export function saveSyncConfig(config: CloudSyncConfig): void {
   try {
+    const current = loadSyncConfig();
     localStorage.setItem(
       SYNC_CONFIG_KEY,
-      JSON.stringify({ syncApiUrl: normalizeCloudSyncUrl(config.syncApiUrl) })
+      JSON.stringify({
+        syncApiUrl: normalizeCloudSyncUrl(config.syncApiUrl),
+        firebaseStorageBucket:
+          config.firebaseStorageBucket !== undefined
+            ? config.firebaseStorageBucket.trim()
+            : current.firebaseStorageBucket || '',
+        r2UploadWorkerUrl:
+          config.r2UploadWorkerUrl !== undefined
+            ? config.r2UploadWorkerUrl.trim()
+            : current.r2UploadWorkerUrl || '',
+      })
     );
   } catch {
     // ignore storage quota errors
@@ -1019,11 +1163,12 @@ export function loadPortalState(): PortalState {
   }
 }
 
-export function savePortalState(state: PortalState): void {
+export function savePortalState(state: PortalState): boolean {
   try {
     localStorage.setItem(PORTAL_STORAGE_KEY, JSON.stringify(withArrayMetadata(state)));
+    return true;
   } catch {
-    // ignore storage quota errors cleanly
+    return false;
   }
 }
 
@@ -1037,8 +1182,8 @@ function isRasterImageDataUrl(value: string | undefined): value is string {
 
 export async function compressDataUrlImage(
   dataUrl: string,
-  maxWidth = 900,
-  quality = 0.72
+  maxWidth = 1024,
+  quality = 0.75
 ): Promise<string> {
   if (!isRasterImageDataUrl(dataUrl) || typeof document === 'undefined') {
     return dataUrl;
@@ -1338,7 +1483,7 @@ export function syncAdminChangesToPublic(
       syncUrl: targetUrl,
       lastPublishedAt: publishedAt,
     });
-    savePortalState(payloadState);
+    const savedLocal = savePortalState(payloadState);
 
     let cloudSynced = false;
     let lastError: string | undefined;
@@ -1352,6 +1497,9 @@ export function syncAdminChangesToPublic(
       });
       if (res.ok) {
         cloudSynced = true;
+      } else if (res.status === 413 || res.status === 400) {
+        lastError =
+          'Payload exceeds database JSON size. Configure a Firebase Storage Bucket / R2 Upload Worker in Settings or use a Google Drive / Cloud Link for very large non-image files.';
       } else {
         const detail = await res.text().catch(() => '');
         lastError = `Cloud Sync HTTP ${res.status}${detail ? `: ${detail.slice(0, 120)}` : ''}`;
@@ -1363,7 +1511,13 @@ export function syncAdminChangesToPublic(
           : 'Network error reaching Live Database URL.';
     }
 
-    if (authToken) {
+    const canTryNodeMirror =
+      Boolean(authToken) &&
+      (!cloudSynced ||
+        (typeof window !== 'undefined' &&
+          (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')));
+
+    if (canTryNodeMirror && authToken) {
       try {
         await fetch(buildApiUrl('/api/portal/state'), {
           method: 'POST',
@@ -1374,7 +1528,7 @@ export function syncAdminChangesToPublic(
           body: JSON.stringify({ state: payloadState }),
         });
       } catch {
-        // Optional local Node mirror failed cleanly
+        // Optional local Node mirror unavailable on static host
       }
     }
 
@@ -1384,6 +1538,9 @@ export function syncAdminChangesToPublic(
         mode: 'cloud',
         updatedAt: publishedAt,
         publishedState: payloadState,
+        error: savedLocal
+          ? undefined
+          : 'Published to cloud; local browser cache quota exceeded.',
       };
     }
 
@@ -1465,7 +1622,7 @@ export async function submitPublicItemToCloud(
     syncUrl: targetUrl,
     lastPublishedAt: new Date().toISOString(),
   });
-  savePortalState(compressedState);
+  const savedLocal = savePortalState(compressedState);
 
   let synced = false;
   let mode: SyncConnectionMode = 'local';
@@ -1481,6 +1638,9 @@ export async function submitPublicItemToCloud(
     if (res.ok) {
       synced = true;
       mode = 'cloud';
+    } else if (res.status === 413 || res.status === 400) {
+      error =
+        'File exceeds live database JSON payload capacity. Paste a Google Drive / Cloud Link right beside the upload box.';
     } else {
       error = `Cloud Sync HTTP ${res.status}`;
     }
@@ -1488,18 +1648,30 @@ export async function submitPublicItemToCloud(
     error = err instanceof Error ? err.message : 'Unable to reach Live Cloud URL.';
   }
 
-  try {
-    const res = await fetch(buildApiUrl(`/api/portal/${kind}`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item }),
-    });
-    if (res.ok && !synced) {
-      synced = true;
-      mode = 'server';
+  const shouldMirrorServer =
+    !synced &&
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (shouldMirrorServer) {
+    try {
+      const res = await fetch(buildApiUrl(`/api/portal/${kind}`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item }),
+      });
+      if (res.ok) {
+        synced = true;
+        mode = 'server';
+      }
+    } catch {
+      // ignore if static host
     }
-  } catch {
-    // ignore if static host
+  }
+
+  if (!savedLocal && !error && !synced) {
+    error =
+      'File exceeds local browser storage capacity. Paste a Google Drive / Cloud Link instead.';
   }
 
   return { synced, mode, mergedState: compressedState, error };
@@ -1599,11 +1771,182 @@ export async function pingCloudEndpoint(): Promise<{
   }
 }
 
-export function readFileAsDataUrl(file: File): Promise<string> {
+export function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.max(1, Math.round(kb))} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(mb >= 100 ? 0 : 1)} MB`;
+  const gb = mb / 1024;
+  return `${gb.toFixed(2)} GB`;
+}
+
+export interface AnySizeUploadResult {
+  fileName: string;
+  fileType: string;
+  fileSize: number;
+  fileUrl: string;
+  dataUrl?: string;
+  storageMode: 'r2' | 'bucket' | 'local';
+  warning?: string;
+}
+
+function uploadViaXhrProgress(
+  url: string,
+  method: 'POST' | 'PUT',
+  body: FormData | File,
+  headers: Record<string, string>,
+  onProgress?: (pct: number) => void
+): Promise<{ status: number; responseText: string }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    for (const [key, val] of Object.entries(headers)) {
+      xhr.setRequestHeader(key, val);
+    }
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onProgress?.(Math.min(98, Math.max(5, Math.round((ev.loaded / ev.total) * 100))));
+      }
+    };
+    xhr.onload = () => resolve({ status: xhr.status, responseText: xhr.responseText || '' });
+    xhr.onerror = () => reject(new Error('Network transfer error'));
+    xhr.onabort = () => reject(new Error('Upload cancelled'));
+    xhr.send(body);
+  });
+}
+
+export function readFileAsDataUrl(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    reader.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onProgress?.(Math.min(92, Math.max(5, Math.round((ev.loaded / ev.total) * 90))));
+      }
+    };
     reader.onerror = () => reject(new Error('Unable to read selected file.'));
-    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onload = () => {
+      onProgress?.(96);
+      resolve(String(reader.result || ''));
+    };
     reader.readAsDataURL(file);
   });
+}
+
+/**
+ * Zero-404 Unlimited File Upload Handler:
+ * - Mode 1: Direct Cloudflare R2 Upload Worker or Firebase Storage Bucket via XHR (with 0-100% progress)
+ * - Mode 2: Browser Client-Side Fallback (Canvas compression at maxWidth 1024 / quality 0.75 for images;
+ *           exact original FileReader data URL preservation for PDFs/DOCX/PPTX/any format with quota warning)
+ */
+export async function handleAnySizeUpload(
+  file: File,
+  folder = 'uploads',
+  onProgress?: (pct: number) => void
+): Promise<AnySizeUploadResult> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_') || `file_${Date.now()}`;
+  const mimeType = file.type || 'application/octet-stream';
+  const cfg = loadSyncConfig();
+  const r2Url = (cfg.r2UploadWorkerUrl || R2_UPLOAD_WORKER_URL).trim();
+  const fbBucket = (cfg.firebaseStorageBucket || FIREBASE_STORAGE_BUCKET).trim();
+
+  onProgress?.(5);
+
+  // Mode 1A: Cloudflare R2 Upload Worker (if configured)
+  if (r2Url) {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('folder', folder);
+      const res = await uploadViaXhrProgress(r2Url, 'POST', formData, {}, onProgress);
+      if (res.status >= 200 && res.status < 300) {
+        const parsed = JSON.parse(res.responseText) as {
+          url?: string;
+          fileUrl?: string;
+          downloadUrl?: string;
+        };
+        const hostedUrl = parsed.fileUrl || parsed.url || parsed.downloadUrl;
+        if (hostedUrl) {
+          onProgress?.(100);
+          return {
+            fileName: file.name,
+            fileType: mimeType,
+            fileSize: file.size,
+            fileUrl: hostedUrl,
+            storageMode: 'r2',
+          };
+        }
+      }
+    } catch {
+      // Smoothly fall through to Firebase Storage or Browser Mode 2 without throwing 404
+    }
+  }
+
+  // Mode 1B: Firebase Storage Bucket REST Upload (if configured)
+  if (fbBucket) {
+    try {
+      const objectPath = `${folder}/${Date.now()}_${safeName}`;
+      const endpoint = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(
+        fbBucket
+      )}/o?uploadType=media&name=${encodeURIComponent(objectPath)}`;
+      const res = await uploadViaXhrProgress(
+        endpoint,
+        'POST',
+        file,
+        { 'Content-Type': mimeType },
+        onProgress
+      );
+      if (res.status >= 200 && res.status < 300) {
+        const parsed = JSON.parse(res.responseText) as {
+          name?: string;
+          downloadTokens?: string;
+        };
+        const storedName = parsed.name || objectPath;
+        const token = parsed.downloadTokens ? parsed.downloadTokens.split(',')[0] : '';
+        const hostedUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(
+          fbBucket
+        )}/o/${encodeURIComponent(storedName)}?alt=media${
+          token ? `&token=${encodeURIComponent(token)}` : ''
+        }`;
+        onProgress?.(100);
+        return {
+          fileName: file.name,
+          fileType: mimeType,
+          fileSize: file.size,
+          fileUrl: hostedUrl,
+          storageMode: 'bucket',
+        };
+      }
+    } catch {
+      // Smoothly fall through to Browser Mode 2 without throwing 404
+    }
+  }
+
+  // Mode 2: Zero-404 Browser Client-Side Handler (No File Size Limit)
+  let dataUrl = await readFileAsDataUrl(file, onProgress);
+  if (mimeType.startsWith('image/') && !mimeType.includes('svg')) {
+    dataUrl = await compressDataUrlImage(dataUrl, 1024, 0.75);
+  }
+  onProgress?.(100);
+
+  let warning: string | undefined;
+  if (dataUrl.length > 7.5 * 1024 * 1024) {
+    warning = `Large file (${formatFileSize(
+      file.size
+    )}) attached. If browser or cloud database JSON quota is reached when submitting, paste a Google Drive / Cloud Link right beside the upload box.`;
+  }
+
+  return {
+    fileName: file.name,
+    fileType: mimeType,
+    fileSize: file.size,
+    fileUrl: dataUrl,
+    dataUrl,
+    storageMode: 'local',
+    warning,
+  };
 }

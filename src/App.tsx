@@ -9,6 +9,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
   Cloud,
   FilePlus2,
   FileSpreadsheet,
@@ -797,6 +798,7 @@ export default function App() {
     { id: 'portal-bulletin', label: 'Slideshow, Advisory & Stats', icon: Megaphone },
     { id: 'portal-programs-lf', label: 'Programs & Lost/Found', icon: Sparkles },
     { id: 'portal-directory', label: 'Directories & Services Info', icon: Users },
+    { id: 'portal-workloads', label: 'Committee Workloads', icon: ClipboardList },
     { id: 'portal-res-cal-funds', label: 'Resolutions, Calendar & Funds', icon: Calendar },
     { id: 'portal-import-export', label: 'Import / Export (CSV)', icon: FileSpreadsheet },
   ];

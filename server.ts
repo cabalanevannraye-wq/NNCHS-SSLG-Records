@@ -118,7 +118,6 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 25 * 1024 * 1024 },
 });
 
 function inferMimeType(filename: string, fallback = 'application/octet-stream'): string {
@@ -201,7 +200,7 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({ limit: '250mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', projectId: firebaseConfig.projectId, dynamicBackend: true });
