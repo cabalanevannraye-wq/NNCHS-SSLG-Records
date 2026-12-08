@@ -2,11 +2,6 @@
   "name": "sslgnnchs26",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
-  "observability": {
-    "logs": {
-      "enabled": false,
-      "invocation_logs": true
-  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"
