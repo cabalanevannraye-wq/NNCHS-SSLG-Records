@@ -6,6 +6,9 @@
     "logs": {
       "enabled": false,
       "invocation_logs": true
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS"
   },
   "kv_namespaces": [
     {
