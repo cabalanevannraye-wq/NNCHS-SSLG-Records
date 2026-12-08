@@ -12,11 +12,10 @@
       "id": "145eb65dd5864327aef5d049f2b3d6bb"
     }
   ]
-}
-{
-  // ...
-  "observability": {
-    "enabled": false
-  },
-  // ...
+ "observability": {
+    "logs": {
+      "enabled": false,
+      "invocation_logs": true
+    }
+  }
 }
