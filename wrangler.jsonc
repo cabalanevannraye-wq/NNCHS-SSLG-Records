@@ -13,3 +13,10 @@
     }
   ]
 }
+{
+  // ...
+  "observability": {
+    "enabled": false
+  },
+  // ...
+}
